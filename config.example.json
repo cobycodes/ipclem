@@ -11,5 +11,8 @@
   "log_dir": "logs",
   "log_retention_days": 180,
   "log_max_bytes": 8388608,
-  "log_max_total_bytes": 134217728
+  "log_max_total_bytes": 134217728,
+  "log_ignore_user_agents": [
+    "HetrixTools"
+  ]
 }

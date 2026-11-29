@@ -25,6 +25,8 @@ MAX_TOTAL_BYTES_CAP = 2 * 1024 * 1024 * 1024
 RECENT_LIMIT = 150
 CHART_DAYS = 14
 MAINTENANCE_EVERY_SECONDS = 3600
+# Uptime monitors would otherwise fill the log every few minutes.
+DEFAULT_IGNORE_USER_AGENTS = ["HetrixTools"]
 _VISIT_FILE = re.compile(r"^visits-(\d{4}-\d{2}-\d{2})(?:\.(\d+))?\.jsonl$")
 
 # https://www.cloudflare.com/ips/
@@ -163,6 +165,11 @@ def load_settings(root):
     if not isinstance(log_dir, str) or not log_dir.strip():
         log_dir = "logs"
 
+    if "log_ignore_user_agents" in data:
+        ignore_agents = _string_list(data.get("log_ignore_user_agents"))
+    else:
+        ignore_agents = list(DEFAULT_IGNORE_USER_AGENTS)
+
     return {
         "admin_allowed_ips": allow,
         "trusted_proxies": proxies,
@@ -170,6 +177,7 @@ def load_settings(root):
         "log_retention_days": retention,
         "log_max_bytes": max_bytes,
         "log_max_total_bytes": max_total,
+        "log_ignore_user_agents": ignore_agents,
         "using_example_config": using_example and config_ok,
         "config_ok": config_ok,
     }
@@ -306,6 +314,64 @@ def _location(record):
     return ", ".join(str(part).strip() or "-" for part in parts)
 
 
+_CLI_AGENT = re.compile(r"\b(curl|Wget|HTTPie|libcurl|python-requests|PowerShell)/([\d.]+)", re.IGNORECASE)
+_BROWSERS = (
+    ("Edge", re.compile(r"\bEdg(?:e|A|iOS)?/")),
+    ("Opera", re.compile(r"\bOPR/")),
+    ("Samsung Internet", re.compile(r"\bSamsungBrowser/")),
+    ("Firefox", re.compile(r"\b(?:Firefox|FxiOS)/")),
+    ("Chrome", re.compile(r"\b(?:Chrome|CriOS)/")),
+    ("Safari", re.compile(r"\bVersion/[\d.]+.*Safari/")),
+)
+_PLATFORMS = (
+    ("iPhone", re.compile(r"\biPhone\b")),
+    ("iPad", re.compile(r"\biPad\b")),
+    ("Android", re.compile(r"\bAndroid\b")),
+    ("Windows", re.compile(r"\bWindows\b")),
+    ("ChromeOS", re.compile(r"\bCrOS\b")),
+    ("macOS", re.compile(r"\bMac OS X\b")),
+    ("Linux", re.compile(r"\bLinux\b")),
+)
+_BOT = re.compile(r"bot\b|crawler|spider|slurp", re.IGNORECASE)
+
+
+def short_agent(user_agent):
+    """A readable label such as "Chrome on Windows" or "curl 8.4.0"."""
+    text = str(user_agent or "").strip()
+    if not text:
+        return ""
+    cli = _CLI_AGENT.search(text)
+    if cli:
+        return f"{cli.group(1)} {cli.group(2)}"
+    if _BOT.search(text):
+        return "Bot"
+    browser = next((name for name, pattern in _BROWSERS if pattern.search(text)), "")
+    platform = next((name for name, pattern in _PLATFORMS if pattern.search(text)), "")
+    if browser and platform:
+        return f"{browser} on {platform}"
+    return browser or platform or "Other"
+
+
+def is_ignored_agent(user_agent, ignore_agents):
+    text = str(user_agent or "").lower()
+    return any(item.lower() in text for item in ignore_agents or [])
+
+
+def _ranked(counter, limit):
+    rows = counter.most_common(limit)
+    total = sum(counter.values())
+    peak = rows[0][1] if rows else 0
+    return [
+        {
+            "name": name,
+            "count": count,
+            "share": 0 if total == 0 else int(round(100 * count / total)),
+            "pct": 0 if peak == 0 else int(round(100 * count / peak)),
+        }
+        for name, count in rows
+    ]
+
+
 def _unlink(path):
     try:
         path.unlink()
@@ -386,6 +452,8 @@ class VisitLog:
     def record(self, entry):
         with self._thread_lock:
             settings = self.settings()
+            if is_ignored_agent(entry.get("user_agent"), settings["log_ignore_user_agents"]):
+                return
             log_dir = self._log_dir(settings)
             with _FileLock(log_dir / ".write.lock"):
                 self._append_locked(log_dir, settings, entry)
@@ -480,6 +548,8 @@ class VisitLog:
                     continue
                 if not isinstance(item, dict):
                     continue
+                if is_ignored_agent(item.get("user_agent"), settings["log_ignore_user_agents"]):
+                    continue
                 ts = _parse_ts(item.get("ts"))
                 if ts is None or ts < cutoff:
                     continue
@@ -514,6 +584,8 @@ class VisitLog:
             days.append(
                 {
                     "label": day.strftime("%b %d"),
+                    "weekday": day.strftime("%a"),
+                    "short": str(day.day),
                     "count": by_day.get(day, 0),
                 }
             )
@@ -526,6 +598,7 @@ class VisitLog:
             recent.append(
                 {
                     "time": record["_dt"].strftime("%Y-%m-%d %H:%M:%S"),
+                    "iso": record["_dt"].isoformat(),
                     "path": record.get("path") or "",
                     "ip": record.get("ip") or "",
                     "location": _location(record),
@@ -534,6 +607,7 @@ class VisitLog:
                     "timezone": record.get("timezone") or "",
                     "loc": record.get("loc") or "",
                     "user_agent": record.get("user_agent") or "",
+                    "agent": short_agent(record.get("user_agent")),
                 }
             )
 
@@ -544,13 +618,11 @@ class VisitLog:
             "last_7d": sum(1 for record in records if record["_dt"] >= week_ago),
             "homepage": sum(1 for record in records if record.get("path") == "/"),
             "curl": sum(1 for record in records if record.get("path") == "/curl"),
-            "top_countries": [
-                {"name": name, "count": count} for name, count in countries.most_common(8)
-            ],
-            "top_isps": [
-                {"name": name, "count": count} for name, count in isps.most_common(8)
-            ],
+            "top_countries": _ranked(countries, 8),
+            "top_isps": _ranked(isps, 8),
             "days": days,
+            "days_total": sum(day["count"] for day in days),
+            "days_peak": peak,
             "recent": recent,
             "recent_limit": RECENT_LIMIT,
             "retention_days": settings["log_retention_days"],

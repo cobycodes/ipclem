@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>IP Clem - Visitor logs</title>
+  <title>IP Clem - Visitor dashboard</title>
   <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" type="image/x-icon">
   <link rel="stylesheet" href="/static/style.css">
   <script>
@@ -22,150 +22,227 @@
 <body>
   {% include "includes/topbar.html" %}
 
-  <div class="container">
-    <h1>Visitor logs</h1>
-    <p class="admin-lead">
-      Homepage and <code>/curl</code> visits from the last {{ stats.retention_days }} days.
-      Each row is the IP, location, ISP, and browser shown for that visit.
-      Older files are deleted, and the log folder stays under about {{ stats.max_total_mb }} MB.
-    </p>
-    <div class="info-box">
-      <p class="admin-note">
-        This request was allowed as <strong>{{ client_ip }}</strong>.
-        Allowed addresses are read from <code>config.json</code> on the server.
-        This page cannot change that list.
-      </p>
-      {% if stats.using_example_config %}
-      <p class="admin-note">
-        <code>config.json</code> was not found, so <code>config.example.json</code> is in use (localhost only).
-        Copy it to <code>config.json</code> and add your home IP.
-      </p>
-      {% endif %}
-    </div>
+  <main class="dash">
+    <header class="dash-head">
+      <div>
+        <p class="dash-eyebrow">Admin</p>
+        <h1 class="dash-title">Visitor dashboard</h1>
+        <p class="dash-sub">
+          Homepage and <code>/curl</code> visits from the last {{ stats.retention_days }} days.
+          The log folder is capped at about {{ stats.max_total_mb }} MB.
+        </p>
+      </div>
+      <div class="dash-head__actions">
+        <span class="dash-chip" title="Allowed by admin_allowed_ips in config.json">
+          <span class="dash-chip__dot" aria-hidden="true"></span>
+          Signed in as <strong>{{ client_ip }}</strong>
+        </span>
+        <a class="dash-button" href="{{ url_for('admin') }}">Refresh</a>
+      </div>
+    </header>
 
-    <div class="admin-stats">
-      <div class="admin-stat">
-        <span class="admin-stat__value">{{ stats.total }}</span>
-        <span class="admin-stat__label">Visits</span>
-      </div>
-      <div class="admin-stat">
-        <span class="admin-stat__value">{{ stats.unique_ips }}</span>
-        <span class="admin-stat__label">Unique IPs</span>
-      </div>
-      <div class="admin-stat">
-        <span class="admin-stat__value">{{ stats.last_24h }}</span>
-        <span class="admin-stat__label">Last 24 hours</span>
-      </div>
-      <div class="admin-stat">
-        <span class="admin-stat__value">{{ stats.last_7d }}</span>
-        <span class="admin-stat__label">Last 7 days</span>
-      </div>
-      <div class="admin-stat">
-        <span class="admin-stat__value">{{ stats.homepage }}</span>
-        <span class="admin-stat__label">Homepage</span>
-      </div>
-      <div class="admin-stat">
-        <span class="admin-stat__value">{{ stats.curl }}</span>
-        <span class="admin-stat__label">Plain-text /curl</span>
-      </div>
-    </div>
-  </div>
-
-  <div class="container">
-    <h2>Last 14 days (UTC)</h2>
-    <div class="info-box">
-      <div class="admin-bars">
-        {% for day in stats.days %}
-        <div class="admin-bar">
-          <span>{{ day.label }}</span>
-          <span class="admin-bar__track">
-            <span class="admin-bar__fill" style="width: {{ day.pct }}%"></span>
-          </span>
-          <span>{{ day.count }}</span>
-        </div>
-        {% endfor %}
-      </div>
-    </div>
-  </div>
-
-  <div class="container">
-    <div class="admin-columns">
-      <section>
-        <h2>Top countries</h2>
-        <div class="info-box">
-          {% if stats.top_countries %}
-          <ol class="admin-rank">
-            {% for row in stats.top_countries %}
-            <li>{{ row.name }} ({{ row.count }})</li>
-            {% endfor %}
-          </ol>
-          {% else %}
-          <p class="admin-note">No homepage locations yet. Plain-text <code>/curl</code> visits do not include a location.</p>
-          {% endif %}
-        </div>
-      </section>
-      <section>
-        <h2>Top ISPs</h2>
-        <div class="info-box">
-          {% if stats.top_isps %}
-          <ol class="admin-rank">
-            {% for row in stats.top_isps %}
-            <li>{{ row.name }} ({{ row.count }})</li>
-            {% endfor %}
-          </ol>
-          {% else %}
-          <p class="admin-note">No ISP names yet.</p>
-          {% endif %}
-        </div>
-      </section>
-    </div>
-  </div>
-
-  <div class="container">
-    <h2>Recent visits</h2>
-    {% if stats.recent %}
-    <p class="admin-note">
-      Latest {{ stats.recent|length }} of {{ stats.total }}.
-      Times are UTC.
-    </p>
-    <div class="admin-table-wrap">
-      <table class="admin-table">
-        <thead>
-          <tr>
-            <th scope="col">Time (UTC)</th>
-            <th scope="col">Source</th>
-            <th scope="col">IP</th>
-            <th scope="col">Location</th>
-            <th scope="col">ISP</th>
-            <th scope="col">ASN</th>
-            <th scope="col">Timezone</th>
-            <th scope="col">Coordinates</th>
-            <th scope="col">Browser</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in stats.recent %}
-          <tr>
-            <td class="admin-time">{{ row.time }}</td>
-            <td>{% if row.path == "/curl" %}curl{% else %}Homepage{% endif %}</td>
-            <td>{{ row.ip or "-" }}</td>
-            <td>{{ row.location or "-" }}</td>
-            <td>{{ row.isp or "-" }}</td>
-            <td>{{ row.asn or "-" }}</td>
-            <td>{{ row.timezone or "-" }}</td>
-            <td>{{ row.loc or "-" }}</td>
-            <td class="admin-ua">{{ row.user_agent or "-" }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% else %}
-    <div class="info-box">
-      <p class="admin-note">No visits logged yet. Open the homepage or <code>/curl</code>, then refresh this page.</p>
+    {% if stats.using_example_config %}
+    <div class="dash-alert" role="status">
+      <strong><code>config.json</code> was not found.</strong>
+      <code>config.example.json</code> is in use, which allows localhost only.
+      Copy it to <code>config.json</code> on the server and add your home IP.
     </div>
     {% endif %}
-  </div>
+
+    <section class="dash-kpis" aria-label="Totals">
+      <div class="dash-card dash-kpi">
+        <span class="dash-kpi__label">Total visits</span>
+        <span class="dash-kpi__value">{{ "{:,}".format(stats.total) }}</span>
+        <span class="dash-kpi__hint">Last {{ stats.retention_days }} days</span>
+      </div>
+      <div class="dash-card dash-kpi">
+        <span class="dash-kpi__label">Unique IPs</span>
+        <span class="dash-kpi__value">{{ "{:,}".format(stats.unique_ips) }}</span>
+        <span class="dash-kpi__hint">
+          {% if stats.unique_ips %}{{ "%.1f"|format(stats.total / stats.unique_ips) }} visits per IP{% else %}No visitors yet{% endif %}
+        </span>
+      </div>
+      <div class="dash-card dash-kpi">
+        <span class="dash-kpi__label">Last 24 hours</span>
+        <span class="dash-kpi__value">{{ "{:,}".format(stats.last_24h) }}</span>
+        <span class="dash-kpi__hint">Rolling, not calendar day</span>
+      </div>
+      <div class="dash-card dash-kpi">
+        <span class="dash-kpi__label">Last 7 days</span>
+        <span class="dash-kpi__value">{{ "{:,}".format(stats.last_7d) }}</span>
+        <span class="dash-kpi__hint">
+          {% if stats.last_7d %}About {{ "%.1f"|format(stats.last_7d / 7) }} a day{% else %}Quiet week{% endif %}
+        </span>
+      </div>
+    </section>
+
+    <div class="dash-grid dash-grid--wide">
+      <section class="dash-card">
+        <div class="dash-card__head">
+          <h2>Visits per day</h2>
+          <span class="dash-card__meta">Last 14 days, UTC · {{ stats.days_total }} total</span>
+        </div>
+        <div class="dash-chart" role="img" aria-label="Visits per day for the last 14 days">
+          {% for day in stats.days %}
+          <div class="dash-chart__col{% if loop.last %} is-today{% endif %}{% if day.count == 0 %} is-empty{% endif %}"
+               title="{{ day.weekday }} {{ day.label }}: {{ day.count }} visit{{ '' if day.count == 1 else 's' }}">
+            <span class="dash-chart__value">{{ day.count if day.count else "" }}</span>
+            <span class="dash-chart__bar" style="height: {{ day.pct if day.count else 0 }}%"></span>
+          </div>
+          {% endfor %}
+        </div>
+        <div class="dash-chart__axis" aria-hidden="true">
+          {% for day in stats.days %}
+          <span{% if loop.last %} class="is-today"{% endif %}>
+            <b>{{ day.short }}</b>{{ day.weekday[:2] }}
+          </span>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="dash-card">
+        <div class="dash-card__head">
+          <h2>How people look up</h2>
+        </div>
+        {% set source_total = stats.homepage + stats.curl %}
+        {% set home_share = 0 if source_total == 0 else (100 * stats.homepage / source_total)|round|int %}
+        <div class="dash-split" aria-hidden="true">
+          {% if source_total %}
+          <span class="dash-split__home" style="width: {{ home_share }}%"></span>
+          <span class="dash-split__curl" style="width: {{ 100 - home_share }}%"></span>
+          {% endif %}
+        </div>
+        <ul class="dash-legend">
+          <li>
+            <span class="dash-swatch dash-swatch--home" aria-hidden="true"></span>
+            <span class="dash-legend__name">Homepage</span>
+            <span class="dash-legend__value">{{ "{:,}".format(stats.homepage) }}</span>
+            <span class="dash-legend__share">{{ home_share if source_total else 0 }}%</span>
+          </li>
+          <li>
+            <span class="dash-swatch dash-swatch--curl" aria-hidden="true"></span>
+            <span class="dash-legend__name">Terminal (<code>curl</code>)</span>
+            <span class="dash-legend__value">{{ "{:,}".format(stats.curl) }}</span>
+            <span class="dash-legend__share">{{ (100 - home_share) if source_total else 0 }}%</span>
+          </li>
+        </ul>
+        <p class="dash-footnote">Terminal lookups only return the IP, so they have no location or ISP.</p>
+      </section>
+    </div>
+
+    <div class="dash-grid">
+      {% for title, rows, empty in [
+        ("Top countries", stats.top_countries, "No locations yet. Only homepage visits include one."),
+        ("Top ISPs", stats.top_isps, "No ISP names yet. Only homepage visits include one.")
+      ] %}
+      <section class="dash-card">
+        <div class="dash-card__head">
+          <h2>{{ title }}</h2>
+          <span class="dash-card__meta">Share of homepage visits</span>
+        </div>
+        {% if rows %}
+        <ol class="dash-rank">
+          {% for row in rows %}
+          <li>
+            <span class="dash-rank__pos">{{ loop.index }}</span>
+            <span class="dash-rank__name" title="{{ row.name }}">{{ row.name }}</span>
+            <span class="dash-rank__count">{{ "{:,}".format(row.count) }}</span>
+            <span class="dash-rank__share">{{ row.share }}%</span>
+            <span class="dash-rank__track" aria-hidden="true"><span style="width: {{ row.pct }}%"></span></span>
+          </li>
+          {% endfor %}
+        </ol>
+        {% else %}
+        <p class="dash-empty">{{ empty }}</p>
+        {% endif %}
+      </section>
+      {% endfor %}
+    </div>
+
+    <section class="dash-card dash-visits">
+      <div class="dash-card__head dash-visits__head">
+        <div>
+          <h2>Recent visits</h2>
+          <span class="dash-card__meta" id="visitCount">
+            Latest {{ stats.recent|length }} of {{ "{:,}".format(stats.total) }} · click a row for details
+          </span>
+        </div>
+        {% if stats.recent %}
+        <div class="dash-tools">
+          <input id="visitSearch" class="dash-search" type="search" placeholder="Search IP, place, ISP, browser" aria-label="Search visits" autocomplete="off">
+          <div class="dash-segment" role="group" aria-label="Filter by source">
+            <button type="button" data-filter="all" aria-pressed="true">All</button>
+            <button type="button" data-filter="home" aria-pressed="false">Homepage</button>
+            <button type="button" data-filter="curl" aria-pressed="false">curl</button>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+
+      {% if stats.recent %}
+      <div class="dash-table-wrap">
+        <table class="dash-table" id="visitTable">
+          <thead>
+            <tr>
+              <th scope="col">When</th>
+              <th scope="col">Source</th>
+              <th scope="col">IP address</th>
+              <th scope="col">Location</th>
+              <th scope="col">ISP</th>
+              <th scope="col">Browser</th>
+              <th scope="col"><span class="visually-hidden">Details</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in stats.recent %}
+            {% set source = "curl" if row.path == "/curl" else "home" %}
+            <tr class="dash-row" data-source="{{ source }}"
+                data-search="{{ [row.ip, row.location, row.isp, row.asn, row.agent, row.user_agent]|join(' ')|lower }}">
+              <td>
+                <time class="dash-when" datetime="{{ row.iso }}" title="{{ row.time }} UTC">{{ row.time }} UTC</time>
+                <span class="dash-ago" data-ago="{{ row.iso }}"></span>
+              </td>
+              <td>
+                {% if source == "curl" %}
+                <span class="dash-badge dash-badge--curl">curl</span>
+                {% else %}
+                <span class="dash-badge dash-badge--home">Homepage</span>
+                {% endif %}
+              </td>
+              <td class="dash-ip">
+                {{ row.ip or "-" }}
+                {% if row.ip and row.ip == client_ip %}<span class="dash-you">You</span>{% endif %}
+              </td>
+              <td>{{ row.location or "-" }}</td>
+              <td class="dash-clip" title="{{ row.isp }}">{{ row.isp or "-" }}</td>
+              <td class="dash-clip" title="{{ row.user_agent }}">{{ row.agent or "-" }}</td>
+              <td class="dash-toggle-cell">
+                <button class="dash-toggle" type="button" aria-expanded="false" aria-label="Show details">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+              </td>
+            </tr>
+            <tr class="dash-detail" hidden>
+              <td colspan="7">
+                <dl class="dash-detail__grid">
+                  <div><dt>Time (UTC)</dt><dd>{{ row.time }}</dd></div>
+                  <div><dt>ASN</dt><dd>{{ row.asn or "-" }}</dd></div>
+                  <div><dt>Timezone</dt><dd>{{ row.timezone or "-" }}</dd></div>
+                  <div><dt>Coordinates</dt><dd>{{ row.loc or "-" }}</dd></div>
+                  <div class="dash-detail__wide"><dt>User agent</dt><dd><code>{{ row.user_agent or "-" }}</code></dd></div>
+                </dl>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <p class="dash-empty" id="visitNoMatch" hidden>No visits match this search.</p>
+      </div>
+      {% else %}
+      <p class="dash-empty">No visits logged yet. Open the homepage or <code>/curl</code>, then refresh this page.</p>
+      {% endif %}
+    </section>
+  </main>
 
   <footer>
     <nav class="footer-links" aria-label="Project and technology links">
@@ -178,5 +255,6 @@
     </p>
   </footer>
   <script src="{{ url_for('static', filename='theme.js') }}"></script>
+  <script src="{{ url_for('static', filename='admin.js') }}"></script>
 </body>
 </html>
