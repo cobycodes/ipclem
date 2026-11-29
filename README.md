@@ -542,11 +542,13 @@ The homepage and `/curl` write a private log of what was shown to that visitor:
 
 The privacy page, the admin page, and static files are not logged.
 
+Uptime monitors are not logged either. Any visit whose user agent contains an entry from `log_ignore_user_agents` in `config.json` is skipped (case-insensitive), and matching lines already in the log are left out of `/admin`. The default is `["HetrixTools"]`. Add another monitor’s name to that list to drop it too. Setting it to `[]` logs everything.
+
 Log files are JSON lines in `logs/` (not committed). The app opens a new file each UTC day (`visits-YYYY-MM-DD.jsonl`). When a file reaches `log_max_bytes`, the next lines go to `visits-YYYY-MM-DD.1.jsonl`, then `.2`, and so on. Files older than `log_retention_days` are deleted. That setting cannot be higher than **180**. If the folder grows past `log_max_total_bytes`, the oldest files are deleted until it fits. Gunicorn workers share the `logs/.write.lock` directory, so concurrent writes do not tear a line in half. A lock left behind by a crashed worker is removed after 15 seconds.
 
 ### Admin page
 
-`/admin` shows visit totals, unique IPs, the last 14 days, top countries and ISPs, and the latest rows. It is not linked from the public pages.
+`/admin` is a dashboard with visit totals, unique IPs, a 14-day chart, the homepage and `curl` split, top countries and ISPs, and the latest 150 visits. The visits table can be searched and filtered by source, and clicking a row shows its ASN, timezone, coordinates, and full user agent. Times are shown in the viewer’s local time. It is not linked from the public pages.
 
 A visitor can open it only when their IP is in `admin_allowed_ips`. That list is read from a file on the server. The page has no control that can change it. Put one address per entry. A CIDR range such as `203.0.113.0/24` works too, so more than one address can be allowed.
 
