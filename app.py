@@ -32,18 +32,41 @@ VIDEO_MIME = {
     ".ogv": "video/ogg",
 }
 
+# filename -> inclusive (month, day) window, repeating every year on the server's local date.
+# A window that crosses New Year (start later than end) is included.
+SEASONAL_SLIDES = {
+    "christmas_clem.jpg": ((12, 1), (12, 31)),
+}
+
+
+def _seasonal_slide_allowed(filename, today=None):
+    window = SEASONAL_SLIDES.get(filename.lower())
+    if window is None:
+        return True
+    today = today or datetime.now().date()
+    start, end = window
+    current = (today.month, today.day)
+    if start <= end:
+        return start <= current <= end
+    return current >= start or current <= end
+
 
 def load_slideshow_items():
     """
     Build slideshow entries from every image/video in static/slideshow/.
     Videos that share a filename stem (e.g. clem.mp4 + clem.mov) become one
     slide with multiple <source> options; everything else is its own slide.
+    Files listed in SEASONAL_SLIDES are omitted outside their date window.
     """
     if not SLIDESHOW_DIR.is_dir():
         return []
 
     files = sorted(
-        (p for p in SLIDESHOW_DIR.iterdir() if p.is_file()),
+        (
+            p
+            for p in SLIDESHOW_DIR.iterdir()
+            if p.is_file() and _seasonal_slide_allowed(p.name)
+        ),
         key=lambda p: p.name.lower(),
     )
     slides = []
@@ -85,6 +108,12 @@ def load_slideshow_items():
             slides.append({"type": "video", "sources": sources})
 
     random.shuffle(slides)
+    # While a seasonal slide is in rotation, keep it at the front.
+    for index, slide in enumerate(slides):
+        src = (slide.get("src") or "").rsplit("/", 1)[-1]
+        if src.lower() in SEASONAL_SLIDES:
+            slides.insert(0, slides.pop(index))
+            break
     return slides
 
 
